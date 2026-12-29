@@ -611,14 +611,242 @@ body {
   background: #e26d52;
 }
 
+.hidden {
+  display: none !important;
+}
+
+/* Speedometer (visible in car mode) */
+#speedometer {
+  position: fixed;
+  right: 14px;
+  bottom: 108px;
+  z-index: 12;
+  padding: 10px 15px;
+  min-width: 132px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.speed-main {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.speed-num {
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.speed-unit {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.speed-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.gear-pill {
+  background: rgba(77, 142, 102, 0.35);
+  border: 1px solid rgba(157, 212, 176, 0.5);
+  color: #b8f0ca;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 6px;
+}
+
+.plate-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #16181a;
+  background: #f0f2f4;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+/* Contextual Enter-Car Prompt */
+#car-prompt {
+  position: fixed;
+  bottom: 112px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 13;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 15px;
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border-color: rgba(232, 190, 108, 0.5);
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+
+#car-prompt:hover {
+  transform: translateX(-50%) translateY(-1px);
+  background: rgba(77, 142, 102, 0.45);
+}
+
+.prompt-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--accent-gold);
+  color: #151916;
+  font-weight: 800;
+  font-size: 12px;
+}
+
+/* Mobile-only Touch Controls (hidden on desktop by default) */
+#mobile-ped-actions,
+#mobile-car-steer,
+#mobile-car-pedals {
+  display: none;
+  position: fixed;
+  z-index: 13;
+  bottom: 114px;
+}
+
+#mobile-ped-actions {
+  right: 16px;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.touch-circle-btn {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(244, 240, 230, 0.25);
+  background: rgba(21, 26, 23, 0.68);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.touch-circle-btn.pressed {
+  background: rgba(77, 142, 102, 0.75);
+  border-color: rgba(157, 212, 176, 0.8);
+}
+
+#mobile-car-steer {
+  left: 16px;
+  gap: 10px;
+}
+
+.steer-btn {
+  width: 62px;
+  height: 62px;
+  border-radius: 16px;
+  border: 1.5px solid rgba(244, 240, 230, 0.25);
+  background: rgba(21, 26, 23, 0.68);
+  color: var(--text-main);
+  font-size: 22px;
+  cursor: pointer;
+}
+
+.steer-btn.pressed {
+  background: rgba(232, 190, 108, 0.4);
+  border-color: var(--accent-gold);
+}
+
+#mobile-car-pedals {
+  right: 16px;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.pedal-btn {
+  border-radius: 14px;
+  border: 1.5px solid rgba(244, 240, 230, 0.25);
+  background: rgba(21, 26, 23, 0.72);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.pedal-btn.gas {
+  width: 58px;
+  height: 82px;
+  border-color: rgba(92, 166, 120, 0.6);
+}
+
+.pedal-btn.gas.pressed {
+  background: rgba(77, 142, 102, 0.82);
+}
+
+.pedal-btn.brake {
+  width: 58px;
+  height: 64px;
+  border-color: rgba(226, 109, 82, 0.55);
+}
+
+.pedal-btn.brake.pressed {
+  background: rgba(200, 74, 54, 0.8);
+}
+
+.pedal-btn.brake-sm {
+  width: 44px;
+  height: 46px;
+  font-size: 10.5px;
+}
+
+.pedal-btn.brake-sm.pressed {
+  background: rgba(232, 190, 108, 0.55);
+}
+
 /* Responsive Mobile Layout */
 @media (max-width: 768px), (pointer: coarse) {
-  #mobile-joystick {
+  body[data-mode='character'] #mobile-joystick,
+  body[data-mode='aerial'] #mobile-joystick {
     display: flex;
   }
 
-  #mobile-alt-controls.is-aerial {
+  body[data-mode='character'] #mobile-ped-actions {
     display: flex;
+  }
+
+  body[data-mode='car'] #mobile-car-steer,
+  body[data-mode='car'] #mobile-car-pedals {
+    display: flex;
+  }
+
+  body[data-mode='aerial'] #mobile-alt-controls {
+    display: flex;
+  }
+
+  #speedometer {
+    top: 176px;
+    bottom: auto;
+    right: 14px;
+    padding: 7px 11px;
+    min-width: 106px;
+  }
+
+  .speed-num {
+    font-size: 24px;
   }
 
   #minimap-canvas {

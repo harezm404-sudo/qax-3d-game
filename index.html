@@ -3,14 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Qax 3D — Açıq Dünya (Mərhələ 2: Binalar və Toqquşmalar)</title>
+    <title>Qax 3D — Açıq Dünya (Mərhələ 3: Personaj və Avtomobil)</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <meta
       name="description"
       content="Azərbaycanın Qax şəhərinin real OpenStreetMap və Copernicus DEM GLO-30 məlumatları əsasında 3D açıq dünya rekonstruksiyası."
     />
   </head>
-  <body>
+  <body data-mode="character">
     <canvas id="game-canvas" aria-label="Qax 3D Açıq Dünya Səhnəsi"></canvas>
 
     <!-- Loading Overlay -->
@@ -18,7 +18,7 @@
       <div class="loader-card">
         <div class="loader-kicker">QAX · AZƏRBAYCAN · 1×1 KM</div>
         <h1>Qax 3D Açıq Dünya</h1>
-        <p id="loader-msg">Relyef, yollar və 74 OSM binası yüklənir...</p>
+        <p id="loader-msg">Relyef, yollar, binalar və avtomobil yüklənir...</p>
         <div class="loader-bar"><div class="loader-bar-fill"></div></div>
       </div>
     </div>
@@ -27,14 +27,14 @@
     <header id="hud-top-left" class="glass-panel">
       <div class="brand-row">
         <span class="brand-title">QAX 3D</span>
-        <span class="milestone-tag">Mərhələ 2 · Binalar &amp; Toqquşmalar</span>
+        <span class="milestone-tag">Mərhələ 3 · Personaj &amp; Avtomobil</span>
       </div>
       <div class="location-row">
         <span id="hud-street" class="street-name">Azərbaycan pr.</span>
         <span class="sep">·</span>
         <span id="hud-elev" class="elev-val">610.0 m</span>
       </div>
-      <div id="hud-stats" class="telemetry-row">60 FPS · 16/16 çank</div>
+      <div id="hud-stats" class="telemetry-row">Piyada · 60 FPS · 16/16 çank</div>
     </header>
 
     <!-- Building Inspector Card (shown when clicking any 3D OSM building) -->
@@ -43,7 +43,24 @@
       <div id="inspector-body"></div>
     </section>
 
-    <!-- Height-Source Audit Legend (shown when Hündürlük Mənbəyi overlay is active) -->
+    <!-- Driving Speedometer (shown in car mode) -->
+    <div id="speedometer" class="glass-panel hidden" aria-live="polite">
+      <div class="speed-main">
+        <span id="speed-val" class="speed-num">0</span>
+        <span class="speed-unit">km/s</span>
+      </div>
+      <div class="speed-meta">
+        <span id="gear-val" class="gear-pill">P</span>
+        <span class="plate-pill">AZ 34-AA-034</span>
+      </div>
+    </div>
+
+    <!-- Contextual Enter-Car Prompt (shown when standing near parked car) -->
+    <button id="car-prompt" type="button" class="glass-panel hidden">
+      <span class="prompt-key">F</span> Maşına min (AZ 34-AA-034)
+    </button>
+
+    <!-- Height-Source Audit Legend -->
     <div id="audit-legend" class="glass-panel hidden" aria-live="polite">
       <div class="legend-item"><span class="swatch swatch-gold"></span> OSM <code>building:levels</code> əsasında (69 bina)</div>
       <div class="legend-item"><span class="swatch swatch-coral"></span> Default 2 mərtəbə təxmini (5 ev)</div>
@@ -59,20 +76,41 @@
     </aside>
 
     <!-- Bottom Center Controls & Quick-Jump Landmarks -->
-    <nav id="hud-bottom" aria-label="Kəşf idarəetməsi">
+    <nav id="hud-bottom" aria-label="Oyun idarəetməsi">
       <div id="quick-jump-bar" class="chip-row"></div>
       <div class="toolbar glass-panel">
-        <button id="btn-mode" type="button" class="tool-btn primary">Küçə Baxışına Keç (V)</button>
+        <button id="btn-car-action" type="button" class="tool-btn primary">Maşına Min (F)</button>
+        <button id="btn-lights" type="button" class="tool-btn hidden">Fara (L)</button>
+        <button id="btn-mode" type="button" class="tool-btn">Dron (V)</button>
         <button id="btn-audit" type="button" class="tool-btn">Hündürlük Mənbəyi</button>
         <button id="btn-labels" type="button" class="tool-btn active">Abidə Adları</button>
         <button id="btn-credits" type="button" class="tool-btn">Mənbələr</button>
       </div>
     </nav>
 
-    <!-- Mobile Touch Joystick & Drone Altitude Controls -->
+    <!-- Mobile Touch Controls: Pedestrian & Drone Joystick -->
     <div id="mobile-joystick" aria-label="Hərəkət joystiki">
       <div id="mobile-joystick-knob"></div>
     </div>
+
+    <!-- Mobile Touch Controls: Pedestrian Actions (Sprint / Jump) -->
+    <div id="mobile-ped-actions">
+      <button id="btn-touch-sprint" type="button" class="touch-circle-btn">Qaç</button>
+      <button id="btn-touch-jump" type="button" class="touch-circle-btn">Tullan</button>
+    </div>
+
+    <!-- Mobile Touch Controls: Driving Steering & Pedals -->
+    <div id="mobile-car-steer">
+      <button id="btn-steer-left" type="button" class="steer-btn" aria-label="Sola dön">◄</button>
+      <button id="btn-steer-right" type="button" class="steer-btn" aria-label="Sağa dön">►</button>
+    </div>
+    <div id="mobile-car-pedals">
+      <button id="btn-handbrake" type="button" class="pedal-btn brake-sm">ƏL</button>
+      <button id="btn-brake" type="button" class="pedal-btn brake">ƏYLƏC</button>
+      <button id="btn-gas" type="button" class="pedal-btn gas">QAZ</button>
+    </div>
+
+    <!-- Mobile Touch Controls: Drone Altitude -->
     <div id="mobile-alt-controls">
       <button id="btn-alt-up" type="button" class="alt-btn" aria-label="Yuxarı qalx">▲</button>
       <button id="btn-alt-down" type="button" class="alt-btn" aria-label="Aşağı en">▼</button>
@@ -84,7 +122,7 @@
         <div class="modal-head">
           <div>
             <h2>Qax Mərkəzi — 1×1 km Real OSM Xəritəsi</h2>
-            <p class="modal-sub">İstənilən küçəyə və ya binaya klikləyərək birbaşa oraya keçin</p>
+            <p class="modal-sub">İstənilən küçəyə və ya nöqtəyə klikləyərək birbaşa oraya keçin (mavi nöqtə: avtomobiliniz)</p>
           </div>
           <button id="fullmap-close" type="button" class="close-btn" aria-label="Bağla">✕</button>
         </div>
@@ -97,7 +135,7 @@
       <div class="modal-card credits-card">
         <div class="modal-head">
           <div>
-            <h2>Qax 3D — Məlumat Mənbələri və Kreditlər</h2>
+            <h2>Qax 3D — Məlumat Mənbələri və İdarəetmə</h2>
             <p class="modal-sub">100% real açıq mənbə məlumatları · 1 vahid = 1 metr</p>
           </div>
           <button id="credits-close" type="button" class="close-btn" aria-label="Bağla">✕</button>

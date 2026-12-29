@@ -10,7 +10,8 @@ interface StreetLabelPlacement {
 
 /**
  * High-DPI 2D Minimap + expandable Full Map modal displaying real Copernicus DEM shading,
- * parks, water, 74 OSM building footprints, all 202 OSM roads, and collision-free real OSM street names.
+ * parks, water, 74 OSM extruded buildings, all 202 OSM roads, collision-free real OSM street names,
+ * and live parked AZ-34 car pin.
  */
 export class Minimap {
   private readonly world: WorldManager;
@@ -28,6 +29,7 @@ export class Minimap {
   private lastX = 0;
   private lastZ = 0;
   private lastYaw = 0;
+  private lastCarPos: { x: number; z: number } | null = null;
 
   constructor(world: WorldManager, onTeleport: (x: number, z: number) => void) {
     this.world = world;
@@ -56,15 +58,15 @@ export class Minimap {
   }
 
   private computeStreetLabels(): void {
-    // Pick the longest central segment for each unique named OSM street so every street gets 1 crisp label
-    const bestByStreet = new Map<string, { len: number; x: number; z: number; angle: number; priority: number }>();
-
+    const bestByStreet = new Map<
+      string,
+      { len: number; x: number; z: number; angle: number; priority: number }
+    >();
     const hwPriority = (hw: string) =>
       hw === 'primary' ? 4 : hw === 'secondary' ? 3 : hw === 'tertiary' || hw === 'pedestrian' ? 2 : 1;
 
     for (const r of this.world.data.roads) {
       if (!r.name || r.points.length < 2) continue;
-      // Total polyline length & midpoint segment
       let total = 0;
       const segs: { d: number; mx: number; mz: number; ang: number }[] = [];
       for (let i = 0; i < r.points.length - 1; i++) {
@@ -111,7 +113,6 @@ export class Minimap {
     const minE = this.world.meta.terrain.minElevM;
     const spanE = Math.max(1, this.world.meta.terrain.maxElevM - minE);
 
-    // 1. Subtle topographic elevation shading from Copernicus DEM GLO-30
     const step = 4;
     for (let py = 0; py < s; py += step) {
       const z = -half + (py / s) * 2 * half;
@@ -119,7 +120,6 @@ export class Minimap {
         const x = -half + (px / s) * 2 * half;
         const elev = this.world.heightField.getElevationM(x, z);
         const t = (elev - minE) / spanE;
-        // Contour ring accent every 10 m
         const contour = Math.abs((elev % 10) - 5) > 4.65 ? -6 : 0;
         const r = Math.round(35 + t * 18 + contour);
         const g = Math.round(42 + t * 16 + contour);
@@ -129,7 +129,6 @@ export class Minimap {
       }
     }
 
-    // 2. Parks & green areas
     for (const park of this.world.data.areas.parks) {
       if (park.points.length < 3) continue;
       ctx.beginPath();
@@ -146,7 +145,6 @@ export class Minimap {
       ctx.stroke();
     }
 
-    // 3. Water ponds & channels
     ctx.strokeStyle = 'rgba(84, 166, 200, 0.7)';
     ctx.lineWidth = 2;
     for (const ww of this.world.data.areas.waterways) {
@@ -172,10 +170,8 @@ export class Minimap {
       ctx.fill();
     }
 
-    // 4. All 74 OSM extruded buildings rendered with crisp drop shadow & terracotta/limestone accents
     for (const b of this.world.data.buildings) {
       if (b.points.length < 3) continue;
-      // Subtle southeast elevation shadow
       ctx.beginPath();
       b.points.forEach(([x, z], i) => {
         const [u, v] = this.worldToBase(x, z);
@@ -186,7 +182,6 @@ export class Minimap {
       ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
       ctx.fill();
 
-      // Solid rooftop block
       ctx.beginPath();
       b.points.forEach(([x, z], i) => {
         const [u, v] = this.worldToBase(x, z);
@@ -202,7 +197,6 @@ export class Minimap {
       ctx.stroke();
     }
 
-    // 5. All 202 real OSM roads layered from minor -> major
     const roadOrder = [
       'footway',
       'path',
@@ -285,7 +279,6 @@ export class Minimap {
       const bx1 = sx + tw * 0.5;
       const by1 = sy + th * 0.5;
 
-      // Simple AABB collision check so street names never overlap into unreadable clutter
       let overlaps = false;
       for (const [ox0, oy0, ox1, oy1] of placedBoxes) {
         if (bx0 < ox1 && bx1 > ox0 && by0 < oy1 && by1 > oy0) {
@@ -309,30 +302,40 @@ export class Minimap {
     ctx.restore();
   }
 
-  public update(playerX: number, playerZ: number, playerYaw: number): void {
+  public update(
+    playerX: number,
+    playerZ: number,
+    playerYaw: number,
+    carPos: { x: number; z: number } | null = null,
+  ): void {
     this.lastX = playerX;
     this.lastZ = playerZ;
     this.lastYaw = playerYaw;
+    this.lastCarPos = carPos;
 
-    this.drawMini(playerX, playerZ, playerYaw);
+    this.drawMini(playerX, playerZ, playerYaw, carPos);
     if (this.isFullOpen) {
-      this.drawFull(playerX, playerZ, playerYaw);
+      this.drawFull(playerX, playerZ, playerYaw, carPos);
     }
   }
 
-  private drawMini(playerX: number, playerZ: number, playerYaw: number): void {
+  private drawMini(
+    playerX: number,
+    playerZ: number,
+    playerYaw: number,
+    carPos: { x: number; z: number } | null,
+  ): void {
     const ctx = this.miniCtx;
     const w = this.miniCanvas.width;
     const h = this.miniCanvas.height;
     const dpr = window.devicePixelRatio || 1;
     const halfWorld = this.world.meta.terrain.halfSizeM;
-    const viewHalfM = 280; // Shows 560x560 m neighborhood around player
+    const viewHalfM = 280;
 
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = '#1e2420';
     ctx.fillRect(0, 0, w, h);
 
-    // Source crop on 1024x1024 basemap
     const [bx, bz] = this.worldToBase(playerX, playerZ);
     const cropHalfPx = (viewHalfM / (2 * halfWorld)) * this.baseSize;
     ctx.drawImage(
@@ -347,10 +350,8 @@ export class Minimap {
       h,
     );
 
-    // Draw crisp collision-free real OSM street names in current minimap window
     this.drawStreetLabels(ctx, w, h, viewHalfM, playerX, playerZ, Math.round(9.5 * dpr));
 
-    // Landmark dots
     const scale = w / (2 * viewHalfM);
     for (const qj of this.world.meta.quickJumps) {
       const sx = w * 0.5 + (qj.x - playerX) * scale;
@@ -365,10 +366,22 @@ export class Minimap {
       ctx.stroke();
     }
 
-    // Player view cone & directional chevron (North-up minimap)
+    if (carPos) {
+      const csx = w * 0.5 + (carPos.x - playerX) * scale;
+      const csy = h * 0.5 + (carPos.z - playerZ) * scale;
+      if (csx >= 6 && csx <= w - 6 && csy >= 6 && csy <= h - 6) {
+        ctx.fillStyle = '#5ac2ee';
+        ctx.strokeStyle = '#13191d';
+        ctx.lineWidth = 1.5 * dpr;
+        ctx.beginPath();
+        ctx.arc(csx, csy, 4.4 * dpr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
     const cx = w * 0.5;
     const cy = h * 0.5;
-    // In Three.js yaw=0 looks toward -Z (North = up = -PI/2 in canvas2D); positive yaw turns left (counter-clockwise)
     const heading = -Math.PI / 2 - playerYaw;
 
     ctx.save();
@@ -385,7 +398,6 @@ export class Minimap {
     ctx.closePath();
     ctx.fill();
 
-    // Directional arrow
     const r = 6.5 * dpr;
     ctx.fillStyle = '#f6c453';
     ctx.strokeStyle = '#181c19';
@@ -400,7 +412,6 @@ export class Minimap {
     ctx.stroke();
     ctx.restore();
 
-    // North indicator & 100 m scale bar
     ctx.fillStyle = 'rgba(22, 26, 24, 0.78)';
     ctx.beginPath();
     ctx.roundRect(8 * dpr, 8 * dpr, 22 * dpr, 22 * dpr, 6 * dpr);
@@ -428,7 +439,12 @@ export class Minimap {
     ctx.fillText('100 m', bxBar + 2 * dpr, byBar - 6 * dpr);
   }
 
-  private drawFull(playerX: number, playerZ: number, playerYaw: number): void {
+  private drawFull(
+    playerX: number,
+    playerZ: number,
+    playerYaw: number,
+    carPos: { x: number; z: number } | null,
+  ): void {
     const ctx = this.fullCtx;
     const w = this.fullCanvas.width;
     const h = this.fullCanvas.height;
@@ -439,7 +455,6 @@ export class Minimap {
     ctx.drawImage(this.basemap, 0, 0, w, h);
     this.drawStreetLabels(ctx, w, h, half, 0, 0, Math.round(11 * dpr));
 
-    // Landmark pins & labels
     const scale = w / (2 * half);
     ctx.font = `600 ${10 * dpr}px system-ui, sans-serif`;
     for (const qj of this.world.meta.quickJumps) {
@@ -462,7 +477,18 @@ export class Minimap {
       ctx.fillText(qj.name, sx + 8 * dpr, sy);
     }
 
-    // Player marker
+    if (carPos) {
+      const csx = (carPos.x + half) * scale;
+      const csy = (carPos.z + half) * scale;
+      ctx.fillStyle = '#5ac2ee';
+      ctx.strokeStyle = '#141816';
+      ctx.lineWidth = 1.8 * dpr;
+      ctx.beginPath();
+      ctx.arc(csx, csy, 5.5 * dpr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
     const px = (playerX + half) * scale;
     const py = (playerZ + half) * scale;
     const heading = -Math.PI / 2 - playerYaw;
@@ -506,7 +532,7 @@ export class Minimap {
       this.isFullOpen = true;
       this.fullModal.classList.remove('hidden');
       this.resizeCanvases();
-      this.drawFull(this.lastX, this.lastZ, this.lastYaw);
+      this.drawFull(this.lastX, this.lastZ, this.lastYaw, this.lastCarPos);
     });
 
     const closeModal = () => {
@@ -518,7 +544,6 @@ export class Minimap {
       if (e.target === this.fullModal) closeModal();
     });
 
-    // Click anywhere on full map to jump straight to that real Qax coordinate!
     this.fullCanvas.addEventListener('click', (e) => {
       const rect = this.fullCanvas.getBoundingClientRect();
       const nx = (e.clientX - rect.left) / rect.width;

@@ -2,7 +2,7 @@ import './style.css';
 import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { WorldManager } from './world/WorldManager';
-import { ExplorationController } from './controls/ExplorationController';
+import { GameController } from './controls/GameController';
 import { Minimap } from './ui/Minimap';
 import { Hud } from './ui/Hud';
 
@@ -14,7 +14,7 @@ async function bootstrap(): Promise<void> {
   const isMobile =
     /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 768;
 
-  // 1. Renderer configured for 60 FPS desktop / 30+ FPS mobile
+  // 1. Renderer tuned for 60 FPS desktop / 30+ FPS mobile
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: !isMobile,
@@ -34,11 +34,10 @@ async function bootstrap(): Promise<void> {
   const camera = new THREE.PerspectiveCamera(
     58,
     window.innerWidth / window.innerHeight,
-    0.4,
+    0.35,
     4600,
   );
 
-  // Physical atmospheric sky (Caucasus clear late-morning sun)
   const sky = new Sky();
   sky.scale.setScalar(6000);
   scene.add(sky);
@@ -51,13 +50,12 @@ async function bootstrap(): Promise<void> {
 
   const sun = new THREE.Vector3();
   const sunElevationDeg = 36;
-  const sunAzimuthDeg = 148; // Warm sunlight raking across Qax's SW->NE foothills
+  const sunAzimuthDeg = 148;
   const phi = THREE.MathUtils.degToRad(90 - sunElevationDeg);
   const theta = THREE.MathUtils.degToRad(sunAzimuthDeg);
   sun.setFromSphericalCoords(1, phi, theta);
   skyUniforms['sunPosition'].value.copy(sun);
 
-  // Balanced Caucasus daylight rig
   const hemiLight = new THREE.HemisphereLight('#cde2f4', '#868f74', 0.96);
   scene.add(hemiLight);
 
@@ -68,7 +66,7 @@ async function bootstrap(): Promise<void> {
   dirLight.shadow.mapSize.set(shadowRes, shadowRes);
   dirLight.shadow.camera.near = 40;
   dirLight.shadow.camera.far = 1100;
-  const sSpan = 260;
+  const sSpan = 190;
   dirLight.shadow.camera.left = -sSpan;
   dirLight.shadow.camera.right = sSpan;
   dirLight.shadow.camera.top = sSpan;
@@ -83,9 +81,9 @@ async function bootstrap(): Promise<void> {
   });
   scene.add(world.root);
 
-  // 4. Controls, Minimap & HUD
+  // 4. Unified Character + Drivable Car + Aerial Drone Controller, Minimap & HUD
   let hud: Hud | null = null;
-  const controller = new ExplorationController(
+  const controller = new GameController(
     world,
     camera,
     canvas,
@@ -101,7 +99,6 @@ async function bootstrap(): Promise<void> {
     controller.jumpTo(x, z);
   });
 
-  // Resize handler
   window.addEventListener('resize', () => {
     const mobileNow = window.innerWidth < 768;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobileNow ? 1.5 : 2));
@@ -110,11 +107,9 @@ async function bootstrap(): Promise<void> {
     camera.updateProjectionMatrix();
   });
 
-  // Hide loader smoothly
   loaderEl.classList.add('fade-out');
   window.setTimeout(() => loaderEl.remove(), 420);
 
-  // 5. Render loop with smoothed FPS tracking & player-centered shadow frustum
   const clock = new THREE.Clock();
   let fpsSmooth = 60;
   const sunOffset = sun.clone().multiplyScalar(420);
@@ -127,25 +122,24 @@ async function bootstrap(): Promise<void> {
       fpsSmooth = fpsSmooth * 0.9 + (1 / dt) * 0.1;
     }
 
-    controller.update(dt);
+    controller.update(dt, elapsed);
+    const tel = controller.getTelemetry();
 
-    // Keep shadow frustum snapped around viewer for crisp local shadows across full 1x1 km
-    const sx = Math.round(controller.position.x / 8) * 8;
-    const sz = Math.round(controller.position.z / 8) * 8;
+    // Keep shadow frustum centered around active player/car for razor-sharp shadows
+    const sx = Math.round(tel.x / 6) * 6;
+    const sz = Math.round(tel.z / 6) * 6;
     dirLight.target.position.set(sx, 20, sz);
     dirLight.position.set(sx + sunOffset.x, 20 + sunOffset.y, sz + sunOffset.z);
 
     world.update(camera, elapsed);
     renderer.render(scene, camera);
 
-    minimap.update(controller.position.x, controller.position.z, controller.yaw);
-    hud?.update(
-      performance.now(),
-      fpsSmooth,
-      renderer.info.render.calls,
-      controller.position.x,
-      controller.position.z,
-    );
+    const parkedCarPos =
+      tel.mode === 'car'
+        ? null
+        : { x: controller.vehicle.position.x, z: controller.vehicle.position.z };
+    minimap.update(tel.x, tel.z, tel.yaw, parkedCarPos);
+    hud?.update(performance.now(), fpsSmooth, renderer.info.render.calls, tel);
   }
 
   animate();

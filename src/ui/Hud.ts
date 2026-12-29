@@ -1,4 +1,4 @@
-import { type CameraMode, ExplorationController } from '../controls/ExplorationController';
+import { GameController, type ActiveTelemetry, type PlayMode } from '../controls/GameController';
 import type { BuiltBuildingInfo } from '../world/BuildingBuilder';
 import { WorldManager } from '../world/WorldManager';
 
@@ -13,21 +13,26 @@ export class Hud {
   private readonly streetEl = document.getElementById('hud-street')!;
   private readonly elevEl = document.getElementById('hud-elev')!;
   private readonly statsEl = document.getElementById('hud-stats')!;
-  private readonly modeBtn = document.getElementById('btn-mode')!;
+  private readonly carActionBtn = document.getElementById('btn-car-action')!;
+  private readonly droneBtn = document.getElementById('btn-mode')!;
+  private readonly lightsBtn = document.getElementById('btn-lights')!;
   private readonly auditBtn = document.getElementById('btn-audit')!;
   private readonly auditLegend = document.getElementById('audit-legend')!;
   private readonly labelsBtn = document.getElementById('btn-labels')!;
-  private readonly altControls = document.getElementById('mobile-alt-controls')!;
   private readonly inspectorEl = document.getElementById('building-inspector')!;
   private readonly inspectorBody = document.getElementById('inspector-body')!;
+  private readonly speedoEl = document.getElementById('speedometer')!;
+  private readonly speedValEl = document.getElementById('speed-val')!;
+  private readonly gearValEl = document.getElementById('gear-val')!;
+  private readonly carPromptEl = document.getElementById('car-prompt')!;
   private readonly world: WorldManager;
-  private readonly controller: ExplorationController;
+  private readonly controller: GameController;
 
   private auditVisible = false;
   private labelsVisible = true;
   private lastHudTick = 0;
 
-  constructor(world: WorldManager, controller: ExplorationController) {
+  constructor(world: WorldManager, controller: GameController) {
     this.world = world;
     this.controller = controller;
     this.populateQuickJumps();
@@ -36,9 +41,20 @@ export class Hud {
     this.syncModeUI(controller.mode);
   }
 
-  public syncModeUI(mode: CameraMode): void {
-    this.modeBtn.textContent = mode === 'aerial' ? 'Küçə Baxışına Keç (V)' : 'Dron Baxışına Keç (V)';
-    this.altControls.classList.toggle('is-aerial', mode === 'aerial');
+  public syncModeUI(mode: PlayMode): void {
+    document.body.dataset.mode = mode;
+    this.droneBtn.textContent = mode === 'aerial' ? 'Yerə En (V)' : 'Dron (V)';
+    this.speedoEl.classList.toggle('hidden', mode !== 'car');
+    this.lightsBtn.classList.toggle('hidden', mode !== 'car');
+    if (mode === 'car') {
+      this.carActionBtn.textContent = 'Maşından Düş (F)';
+      this.carActionBtn.classList.add('primary');
+      this.carPromptEl.classList.add('hidden');
+    } else if (mode === 'aerial') {
+      this.carActionBtn.textContent = 'Maşına Keç (F)';
+      this.carActionBtn.classList.remove('primary');
+      this.carPromptEl.classList.add('hidden');
+    }
   }
 
   public showBuildingInfo(info: BuiltBuildingInfo | null): void {
@@ -73,18 +89,45 @@ export class Hud {
     nowMs: number,
     fps: number,
     drawCalls: number,
-    x: number,
-    z: number,
+    telemetry: ActiveTelemetry,
   ): void {
-    if (nowMs - this.lastHudTick < 180) return;
+    // Instant speedometer updates while driving
+    if (telemetry.mode === 'car') {
+      this.speedValEl.textContent = String(telemetry.speedKmh);
+      this.gearValEl.textContent = telemetry.gear;
+      this.lightsBtn.classList.toggle('active', telemetry.headlightsOn);
+    }
+
+    if (nowMs - this.lastHudTick < 160) return;
     this.lastHudTick = nowMs;
 
-    const street = this.world.getNearestStreet(x, z);
-    const elevM = this.world.heightField.getElevationM(x, z);
+    const street = this.world.getNearestStreet(telemetry.x, telemetry.z);
+    const elevM = this.world.heightField.getElevationM(telemetry.x, telemetry.z);
     const { lod0, lod1, lod2 } = this.world.lodCounts;
+    const modeLabel =
+      telemetry.mode === 'car'
+        ? 'Avtomobil'
+        : telemetry.mode === 'aerial'
+          ? 'Dron'
+          : telemetry.isRunning
+            ? 'Qaçış'
+            : 'Piyada';
+
     this.streetEl.textContent = street || 'Qax Şəhər Mərkəzi';
     this.elevEl.textContent = `${elevM.toFixed(1)} m`;
-    this.statsEl.textContent = `${Math.round(fps)} FPS · ${this.world.activeChunkCount}/16 çank · LOD ${lod0}/${lod1}/${lod2} · ${drawCalls} DC`;
+    this.statsEl.textContent = `${modeLabel} · ${Math.round(fps)} FPS · ${this.world.activeChunkCount}/16 çank · LOD ${lod0}/${lod1}/${lod2} · ${drawCalls} DC`;
+
+    if (telemetry.mode === 'character') {
+      if (telemetry.nearCar) {
+        this.carActionBtn.textContent = 'Maşına Min (F)';
+        this.carActionBtn.classList.add('primary');
+        this.carPromptEl.classList.remove('hidden');
+      } else {
+        this.carActionBtn.textContent = `Maşını Çağır (${Math.round(telemetry.distToCarM)} m)`;
+        this.carActionBtn.classList.remove('primary');
+        this.carPromptEl.classList.add('hidden');
+      }
+    }
   }
 
   private populateQuickJumps(): void {
@@ -124,28 +167,40 @@ export class Hud {
         <p><strong>OSM Məlumat Tarixi:</strong> ${stats.osmTimestamp}</p>
       </div>
       <div class="credit-block">
-        <h3>Mərhələ 2 — Binalar və Hündürlük Şəffaflığı</h3>
+        <h3>Mərhələ 3 — Oyun Mexanikası və Dünya Statistikası</h3>
         <ul>
           <li>Koordinat mərkəzi: <code>${projection.lat0.toFixed(4)}° N, ${projection.lon0.toFixed(4)}° E</code> (miqyas: 1 vahid = 1 metr)</li>
           <li>Relyef hündürlüyü: <strong>${terrain.minElevM.toFixed(1)} m – ${terrain.maxElevM.toFixed(1)} m</strong> (Böyük Qafqaz fonu: ${this.world.meta.backdrop.maxElevM.toFixed(0)} m-ə qədər)</li>
-          <li>Ekstruziya olunmuş OSM binaları: <strong>${stats.buildingsCount} bina</strong> (3 səviyyəli çank LOD + 2D toqquşma mühərriki)</li>
-          <li>Dəqiq <code>height</code> teqi olanlar: <strong>${stats.buildingsWithOsmHeight} / ${stats.buildingsCount}</strong></li>
-          <li>OSM <code>building:levels</code> əsasında təxmin edilənlər: <strong>${stats.buildingsFromOsmLevels}</strong> (yaşayış 3.2 m/mərtəbə, ictimai 3.6 m/mərtəbə)</li>
-          <li>Hündürlük və mərtəbə teqi olmayan <strong>${stats.buildingsDefaultEstimate}</strong> fərdi ev (2 mərtəbə təxmini): <code>${defaultEstIds}</code></li>
+          <li>Üçüncü şəxs personaj (yerimə, qaçış, tullanma) + sürülən <strong>AZ 34-AA-034</strong> avtomobili (yamac fizikası, 4 təkər asqısı, faralar, bina toqquşmaları)</li>
+          <li>OSM binaları: <strong>${stats.buildingsCount} bina</strong> (${stats.buildingsFromOsmLevels} <code>building:levels</code>, ${stats.buildingsDefaultEstimate} default 2 mərtəbə təxmini: <code>${defaultEstIds}</code>)</li>
           <li>OSM yolları: <strong>${stats.roadSegments} seqment</strong> (${stats.uniqueStreetNames} unikal küçə adı) · Parklar: <strong>${stats.parksCount}</strong></li>
         </ul>
       </div>
       <div class="credit-block">
         <h3>İdarəetmə</h3>
-        <p><strong>Masaüstü:</strong> <code>WASD</code> / Ox düymələri (hərəkət), <code>Shift</code> (sürətli), Siçan sürüşdürmə (baxış), <strong>Binaya klik</strong> (OSM bina məlumatı), <code>Space / C</code> və ya təkər (dron hündürlüyü), <code>V</code> (Küçə / Dron rejimi).</p>
-        <p><strong>Mobil:</strong> Sol joystik (hərəkət), sağ ekran sürüşdürmə (baxış), binaya toxunuş (məlumat), minimap-a toxunaraq tam xəritədən istənilən yerə keçid.</p>
+        <p><strong>Piyada (Masaüstü):</strong> <code>WASD</code> / Oxlar (yerimə), <code>Shift</code> (qaçış), <code>Space</code> (tullanma), Siçan (kamera), <code>F / E</code> (maşına min / çağır), <code>V</code> (Dron), binaya klik (OSM məlumatı).</p>
+        <p><strong>Avtomobil (Masaüstü):</strong> <code>W / S</code> (qaz / əyləc-geri), <code>A / D</code> (sükan), <code>Space</code> (əl əyləci), <code>L</code> (faralar), <code>F / E</code> (maşından düş).</p>
+        <p><strong>Mobil:</strong> Piyada rejimində sol joystik + sağda Qaç/Tullan/Min; avtomobildə solda sükan (◄ ►) + sağda Qaz/Əyləc/Əl əyləci; yuxarıda ekran sürüşdürmə ilə kamera baxışı.</p>
       </div>
     `;
   }
 
   private bindButtons(): void {
-    this.modeBtn.addEventListener('click', () => {
-      this.controller.toggleMode();
+    this.carActionBtn.addEventListener('click', () => {
+      this.controller.triggerCarAction();
+    });
+
+    this.carPromptEl.addEventListener('click', () => {
+      this.controller.triggerCarAction();
+    });
+
+    this.droneBtn.addEventListener('click', () => {
+      this.controller.toggleDroneMode();
+    });
+
+    this.lightsBtn.addEventListener('click', () => {
+      const on = this.controller.toggleHeadlights();
+      this.lightsBtn.classList.toggle('active', on);
     });
 
     this.auditBtn.addEventListener('click', () => {
