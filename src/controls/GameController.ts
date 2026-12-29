@@ -77,6 +77,7 @@ export class GameController {
     world: WorldManager,
     camera: THREE.PerspectiveCamera,
     domElement: HTMLElement,
+    skyEnvMap: THREE.Texture | null,
     onModeChange?: (mode: PlayMode) => void,
     onPickBuilding?: (info: BuiltBuildingInfo | null) => void,
   ) {
@@ -88,7 +89,7 @@ export class GameController {
 
     // Spawn on real Azərbaycan pr. near İcra Hakimiyyəti & Mədəniyyət Evi (car parked 5.6 m ahead)
     this.character = new Character(world, 307.2, 68.5, 0.23);
-    this.vehicle = new Vehicle(world, 309.4, 63.2, 0.23);
+    this.vehicle = new Vehicle(world, 309.4, 63.2, 0.23, skyEnvMap);
 
     world.root.add(this.character.group);
     world.root.add(this.vehicle.group);
