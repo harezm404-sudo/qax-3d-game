@@ -1,0 +1,95 @@
+{
+  "city": "Qax (Gakh), Azerbaijan",
+  "milestone": 1,
+  "projection": {
+    "lat0": 41.4195,
+    "lon0": 46.924,
+    "bbox": {
+      "south": 41.415,
+      "west": 46.918,
+      "north": 41.424,
+      "east": 46.93
+    },
+    "metersPerDegLat": 111063.4,
+    "metersPerDegLon": 83477.3046,
+    "worldSizeM": 1000,
+    "chunkSizeM": 250,
+    "chunksPerSide": 4,
+    "baseElevationM": 570.0
+  },
+  "terrain": {
+    "gridN": 257,
+    "halfSizeM": 500.0,
+    "rawMinElevM": 573.19,
+    "rawMaxElevM": 627.41,
+    "minElevM": 573.25,
+    "maxElevM": 626.89
+  },
+  "backdrop": {
+    "gridN": 129,
+    "halfSizeM": 2300.0,
+    "minElevM": 480.31,
+    "maxElevM": 1171.66
+  },
+  "stats": {
+    "osmTimestamp": "2026-12-29T08:45:21Z",
+    "roadSegments": 202,
+    "uniqueStreetNames": 27,
+    "parksCount": 16,
+    "waterPolysCount": 2,
+    "waterwaysCount": 14,
+    "buildingsCount": 74,
+    "buildingsWithOsmHeight": 0,
+    "buildingsFromOsmLevels": 69,
+    "buildingsDefaultEstimate": 5,
+    "poisCount": 70
+  },
+  "quickJumps": [
+    {
+      "name": "Bayraq Dairəsi",
+      "x": -467.22,
+      "z": -0.68,
+      "elevationM": 582.5
+    },
+    {
+      "name": "Şəhər Parkı",
+      "x": -297.87,
+      "z": 4.6,
+      "elevationM": 590.29
+    },
+    {
+      "name": "Qax rayon İcra Hakimiyyəti",
+      "x": 248.87,
+      "z": -57.4,
+      "elevationM": 614.21
+    },
+    {
+      "name": "Heydər Parkı",
+      "x": 177.65,
+      "z": -288.9,
+      "elevationM": 616.02
+    },
+    {
+      "name": "İçəri Bazar Əsas Darvaza",
+      "x": 355.07,
+      "z": 247.24,
+      "elevationM": 611.0
+    },
+    {
+      "name": "Cümə Məscidi",
+      "x": 0.17,
+      "z": 488.85,
+      "elevationM": 593.25
+    },
+    {
+      "name": "Stadion Qax",
+      "x": 227.28,
+      "z": -498.56,
+      "elevationM": 614.17
+    }
+  ],
+  "attribution": {
+    "osm": "Map data © OpenStreetMap contributors (ODbL 1.0), fetched via Overpass API (overpass.openstreetmap.fr) & Nominatim",
+    "dem": "Copernicus DEM GLO-30 (DGED 2023_1): © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018 provided under COPERNICUS by the European Union and ESA; accessed via OpenTopography archive"
+  }
+}
