@@ -1,18 +1,29 @@
 import { type CameraMode, ExplorationController } from '../controls/ExplorationController';
+import type { BuiltBuildingInfo } from '../world/BuildingBuilder';
 import { WorldManager } from '../world/WorldManager';
+
+const ROOF_LABEL: Record<string, string> = {
+  terracotta: 'Kirəmit / Maili',
+  burgundy: 'Metal profil (bordo)',
+  slate: 'Metal profil (boz)',
+  flat: 'Düz parapet',
+};
 
 export class Hud {
   private readonly streetEl = document.getElementById('hud-street')!;
   private readonly elevEl = document.getElementById('hud-elev')!;
   private readonly statsEl = document.getElementById('hud-stats')!;
   private readonly modeBtn = document.getElementById('btn-mode')!;
-  private readonly padsBtn = document.getElementById('btn-pads')!;
+  private readonly auditBtn = document.getElementById('btn-audit')!;
+  private readonly auditLegend = document.getElementById('audit-legend')!;
   private readonly labelsBtn = document.getElementById('btn-labels')!;
   private readonly altControls = document.getElementById('mobile-alt-controls')!;
+  private readonly inspectorEl = document.getElementById('building-inspector')!;
+  private readonly inspectorBody = document.getElementById('inspector-body')!;
   private readonly world: WorldManager;
   private readonly controller: ExplorationController;
 
-  private padsVisible = true;
+  private auditVisible = false;
   private labelsVisible = true;
   private lastHudTick = 0;
 
@@ -30,6 +41,34 @@ export class Hud {
     this.altControls.classList.toggle('is-aerial', mode === 'aerial');
   }
 
+  public showBuildingInfo(info: BuiltBuildingInfo | null): void {
+    if (!info) {
+      this.inspectorEl.classList.add('hidden');
+      return;
+    }
+
+    const f = info.feature;
+    const isDefaultEst = f.heightSource.startsWith('estimated:default');
+    const sourceBadge = isDefaultEst
+      ? '<span class="badge badge-est">Təxmini (OSM teqi yoxdur · 2 mərtəbə)</span>'
+      : '<span class="badge badge-levels">Təxmini (OSM building:levels əsasında)</span>';
+
+    const title = f.name || `OSM Bina #${f.osmId}`;
+    this.inspectorBody.innerHTML = `
+      <div class="insp-title">${title}</div>
+      <div class="insp-sub">OSM <code>way/${f.osmId}</code> · növ: <code>${f.buildingType}</code></div>
+      <div class="insp-badge-row">${sourceBadge}</div>
+      <div class="insp-grid">
+        <div><span>Mərtəbə</span><strong>${f.levels}</strong></div>
+        <div><span>Divar / Ümumi</span><strong>${f.wallHeightM.toFixed(1)} m / ${info.totalHeightM.toFixed(1)} m</strong></div>
+        <div><span>Oturacaq sahəsi</span><strong>${f.areaM2} m²</strong></div>
+        <div><span>Dam forması</span><strong>${ROOF_LABEL[info.roofStyle] ?? info.roofStyle}</strong></div>
+        <div><span>Zəmin hündürlüyü</span><strong>${info.groundMinElevM.toFixed(1)}–${info.groundMaxElevM.toFixed(1)} m</strong></div>
+      </div>
+    `;
+    this.inspectorEl.classList.remove('hidden');
+  }
+
   public update(
     nowMs: number,
     fps: number,
@@ -42,9 +81,10 @@ export class Hud {
 
     const street = this.world.getNearestStreet(x, z);
     const elevM = this.world.heightField.getElevationM(x, z);
+    const { lod0, lod1, lod2 } = this.world.lodCounts;
     this.streetEl.textContent = street || 'Qax Şəhər Mərkəzi';
     this.elevEl.textContent = `${elevM.toFixed(1)} m`;
-    this.statsEl.textContent = `${Math.round(fps)} FPS · ${this.world.activeChunkCount}/16 çank · ${drawCalls} DC`;
+    this.statsEl.textContent = `${Math.round(fps)} FPS · ${this.world.activeChunkCount}/16 çank · LOD ${lod0}/${lod1}/${lod2} · ${drawCalls} DC`;
   }
 
   private populateQuickJumps(): void {
@@ -71,27 +111,34 @@ export class Hud {
     const body = document.getElementById('credits-body');
     if (!body) return;
     const { stats, terrain, attribution, projection } = this.world.meta;
+    const defaultEstIds = this.world.data.buildings
+      .filter((b) => b.heightSource.startsWith('estimated:default'))
+      .map((b) => `way/${b.osmId}`)
+      .join(', ');
+
     body.innerHTML = `
       <div class="credit-block">
         <h3>Məlumat Mənbələri (Yalnız Real Açıq Mənbələr)</h3>
-        <p><strong>Xəritə, yollar, parklar, su və POI:</strong> ${attribution.osm}</p>
+        <p><strong>Xəritə, yollar, binalar, parklar, su və POI:</strong> ${attribution.osm}</p>
         <p><strong>Relyef (DEM):</strong> ${attribution.dem}</p>
         <p><strong>OSM Məlumat Tarixi:</strong> ${stats.osmTimestamp}</p>
       </div>
       <div class="credit-block">
-        <h3>Mərhələ 1 — Real Əhatə Statistikası (1×1 km Mərkəz)</h3>
+        <h3>Mərhələ 2 — Binalar və Hündürlük Şəffaflığı</h3>
         <ul>
           <li>Koordinat mərkəzi: <code>${projection.lat0.toFixed(4)}° N, ${projection.lon0.toFixed(4)}° E</code> (miqyas: 1 vahid = 1 metr)</li>
           <li>Relyef hündürlüyü: <strong>${terrain.minElevM.toFixed(1)} m – ${terrain.maxElevM.toFixed(1)} m</strong> (Böyük Qafqaz fonu: ${this.world.meta.backdrop.maxElevM.toFixed(0)} m-ə qədər)</li>
-          <li>OSM yolları: <strong>${stats.roadSegments} seqment</strong> (${stats.uniqueStreetNames} unikal küçə adı)</li>
-          <li>Parklar / yaşıllıq: <strong>${stats.parksCount}</strong> · Su obyektləri: <strong>${stats.waterPolysCount} hovuz, ${stats.waterwaysCount} arx</strong></li>
-          <li>Mərhələ 2 üçün hazır OSM bina izləri: <strong>${stats.buildingsCount}</strong> (${stats.buildingsFromOsmLevels} ədəd <code>building:levels</code> əsasında, ${stats.buildingsDefaultEstimate} təxmini)</li>
+          <li>Ekstruziya olunmuş OSM binaları: <strong>${stats.buildingsCount} bina</strong> (3 səviyyəli çank LOD + 2D toqquşma mühərriki)</li>
+          <li>Dəqiq <code>height</code> teqi olanlar: <strong>${stats.buildingsWithOsmHeight} / ${stats.buildingsCount}</strong></li>
+          <li>OSM <code>building:levels</code> əsasında təxmin edilənlər: <strong>${stats.buildingsFromOsmLevels}</strong> (yaşayış 3.2 m/mərtəbə, ictimai 3.6 m/mərtəbə)</li>
+          <li>Hündürlük və mərtəbə teqi olmayan <strong>${stats.buildingsDefaultEstimate}</strong> fərdi ev (2 mərtəbə təxmini): <code>${defaultEstIds}</code></li>
+          <li>OSM yolları: <strong>${stats.roadSegments} seqment</strong> (${stats.uniqueStreetNames} unikal küçə adı) · Parklar: <strong>${stats.parksCount}</strong></li>
         </ul>
       </div>
       <div class="credit-block">
         <h3>İdarəetmə</h3>
-        <p><strong>Masaüstü:</strong> <code>WASD</code> / Ox düymələri (hərəkət), <code>Shift</code> (sürətli), Siçan sürüşdürmə (baxış), <code>Space / C</code> və ya təkər (dron hündürlüyü), <code>V</code> (Küçə / Dron rejimi).</p>
-        <p><strong>Mobil:</strong> Sol joystik (hərəkət), sağ ekran sürüşdürmə (baxış), minimap-a toxunaraq tam xəritədən istənilən yerə keçid.</p>
+        <p><strong>Masaüstü:</strong> <code>WASD</code> / Ox düymələri (hərəkət), <code>Shift</code> (sürətli), Siçan sürüşdürmə (baxış), <strong>Binaya klik</strong> (OSM bina məlumatı), <code>Space / C</code> və ya təkər (dron hündürlüyü), <code>V</code> (Küçə / Dron rejimi).</p>
+        <p><strong>Mobil:</strong> Sol joystik (hərəkət), sağ ekran sürüşdürmə (baxış), binaya toxunuş (məlumat), minimap-a toxunaraq tam xəritədən istənilən yerə keçid.</p>
       </div>
     `;
   }
@@ -101,16 +148,21 @@ export class Hud {
       this.controller.toggleMode();
     });
 
-    this.padsBtn.addEventListener('click', () => {
-      this.padsVisible = !this.padsVisible;
-      this.world.footprintPadsGroup.visible = this.padsVisible;
-      this.padsBtn.classList.toggle('active', this.padsVisible);
+    this.auditBtn.addEventListener('click', () => {
+      this.auditVisible = !this.auditVisible;
+      this.world.heightAuditGroup.visible = this.auditVisible;
+      this.auditBtn.classList.toggle('active', this.auditVisible);
+      this.auditLegend.classList.toggle('hidden', !this.auditVisible);
     });
 
     this.labelsBtn.addEventListener('click', () => {
       this.labelsVisible = !this.labelsVisible;
       this.world.markersGroup.visible = this.labelsVisible;
       this.labelsBtn.classList.toggle('active', this.labelsVisible);
+    });
+
+    document.getElementById('inspector-close')?.addEventListener('click', () => {
+      this.showBuildingInfo(null);
     });
 
     const creditsModal = document.getElementById('credits-modal')!;

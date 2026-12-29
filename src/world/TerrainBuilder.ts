@@ -341,15 +341,16 @@ export function buildCaucasusBackdrop(
       let y = backdropField.getGridY(ix, iz);
 
       const distOutside = Math.max(Math.abs(x) - playHalf, Math.abs(z) - playHalf);
-      if (distOutside < 0) {
+      if (distOutside <= 0) {
         const cx = Math.max(-playHalf, Math.min(playHalf, x));
         const cz = Math.max(-playHalf, Math.min(playHalf, z));
-        y = playField.getY(cx, cz) - 1.2;
-      } else if (distOutside < 70) {
+        y = playField.getY(cx, cz) - 3.5;
+      } else if (distOutside < 130) {
         const cx = Math.max(-playHalf, Math.min(playHalf, x));
         const cz = Math.max(-playHalf, Math.min(playHalf, z));
-        const borderY = playField.getY(cx, cz) - 0.55;
-        const blend = distOutside / 70;
+        const borderY = playField.getY(cx, cz) - 1.2;
+        const t = distOutside / 130;
+        const blend = t * t * (3 - 2 * t);
         y = borderY * (1 - blend) + y * blend;
       }
 

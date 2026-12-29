@@ -172,9 +172,21 @@ export class Minimap {
       ctx.fill();
     }
 
-    // 4. Subtle 74 OSM building footprints
+    // 4. All 74 OSM extruded buildings rendered with crisp drop shadow & terracotta/limestone accents
     for (const b of this.world.data.buildings) {
       if (b.points.length < 3) continue;
+      // Subtle southeast elevation shadow
+      ctx.beginPath();
+      b.points.forEach(([x, z], i) => {
+        const [u, v] = this.worldToBase(x, z);
+        if (i === 0) ctx.moveTo(u + 2.5, v + 2.5);
+        else ctx.lineTo(u + 2.5, v + 2.5);
+      });
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.fill();
+
+      // Solid rooftop block
       ctx.beginPath();
       b.points.forEach(([x, z], i) => {
         const [u, v] = this.worldToBase(x, z);
@@ -182,10 +194,11 @@ export class Minimap {
         else ctx.lineTo(u, v);
       });
       ctx.closePath();
-      ctx.fillStyle = 'rgba(218, 206, 182, 0.25)';
+      const isEst = b.heightSource.startsWith('estimated:default');
+      ctx.fillStyle = isEst ? 'rgba(226, 125, 96, 0.72)' : 'rgba(214, 178, 134, 0.72)';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(218, 206, 182, 0.45)';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = isEst ? 'rgba(255, 176, 148, 0.9)' : 'rgba(242, 228, 204, 0.8)';
+      ctx.lineWidth = 1.2;
       ctx.stroke();
     }
 

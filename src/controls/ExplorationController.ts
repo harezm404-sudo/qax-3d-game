@@ -1,20 +1,24 @@
 import * as THREE from 'three';
 import { WorldManager } from '../world/WorldManager';
+import type { BuiltBuildingInfo } from '../world/BuildingBuilder';
 
 export type CameraMode = 'aerial' | 'walk';
 
 export class ExplorationController {
   public mode: CameraMode = 'aerial';
-  public readonly position = new THREE.Vector3(-255, 68, 85);
-  public yaw = -1.08; // Looking NE across Heydər Əliyev pr. toward İcra Hakimiyyəti & Caucasus foothills
-  public pitch = -0.34;
-  public altitudeAboveGround = 48;
+  public readonly position = new THREE.Vector3(165, 84, 30);
+  public yaw = -0.78; // Looking NE across Qax civic center (İcra Hakimiyyəti, Mədəniyyət Evi, Heydər Parkı & Caucasus foothills)
+  public pitch = -0.36;
+  public altitudeAboveGround = 44;
 
   private readonly keys = new Set<string>();
   private dragging = false;
   private dragPointerId: number | null = null;
+  private pointerDownX = 0;
+  private pointerDownY = 0;
   private lastX = 0;
   private lastY = 0;
+  private movedPx = 0;
 
   // Mobile virtual joystick vector [-1..1]
   private joyX = 0;
@@ -22,20 +26,28 @@ export class ExplorationController {
   private touchVertical = 0;
 
   private readonly world: WorldManager;
+  private readonly camera: THREE.PerspectiveCamera;
   private readonly domElement: HTMLElement;
   private readonly onModeChange?: (mode: CameraMode) => void;
+  private readonly onPickBuilding?: (info: BuiltBuildingInfo | null) => void;
   private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly ndc = new THREE.Vector2();
 
   constructor(
     world: WorldManager,
+    camera: THREE.PerspectiveCamera,
     domElement: HTMLElement,
     onModeChange?: (mode: CameraMode) => void,
+    onPickBuilding?: (info: BuiltBuildingInfo | null) => void,
   ) {
     this.world = world;
+    this.camera = camera;
     this.domElement = domElement;
     this.onModeChange = onModeChange;
+    this.onPickBuilding = onPickBuilding;
 
-    // Seat initial aerial view cleanly above Qax center (near Şəhər Parkı / Heydər Əliyev pr.)
+    // Seat initial aerial view overlooking Qax's dense civic & historic building core
     const groundY = this.world.heightField.getY(this.position.x, this.position.z);
     this.position.y = groundY + this.altitudeAboveGround;
 
@@ -46,13 +58,19 @@ export class ExplorationController {
   public setMode(next: CameraMode): void {
     if (this.mode === next) return;
     this.mode = next;
-    const gy = this.world.heightField.getY(this.position.x, this.position.z);
     if (next === 'walk') {
+      // Ensure switching to Walk mode never drops the player inside a building footprint
+      const safe = this.world.collision.resolveCircle2D(this.position.x, this.position.z, 1.2);
+      this.position.x = safe.x;
+      this.position.z = safe.z;
+      const gy = this.world.heightField.getY(safe.x, safe.z);
       this.position.y = gy + 1.75;
-      this.pitch = Math.max(-0.6, Math.min(0.4, Math.max(this.pitch, -0.06)));
+      this.pitch = Math.max(-0.55, Math.min(0.4, Math.max(this.pitch, -0.05)));
     } else {
+      const gy = this.world.heightField.getY(this.position.x, this.position.z);
+      const top = this.world.collision.getBuildingTopAt(this.position.x, this.position.z);
       this.altitudeAboveGround = Math.max(36, this.altitudeAboveGround);
-      this.position.y = gy + this.altitudeAboveGround;
+      this.position.y = Math.max(gy + this.altitudeAboveGround, (top ?? gy) + 12);
       this.pitch = Math.min(-0.22, this.pitch);
     }
     this.onModeChange?.(next);
@@ -64,27 +82,32 @@ export class ExplorationController {
 
   public jumpTo(x: number, z: number, lookNorthEast = false): void {
     const [cx, cz] = this.world.clampPlayable(x, z);
-    const gy = this.world.heightField.getY(cx, cz);
     if (this.mode === 'walk') {
-      this.position.set(cx, gy + 1.75, cz);
-      this.pitch = -0.04;
+      // If target POI is inside a building, place player safely outside the wall facing the facade!
+      const safe = this.world.collision.resolveCircle2D(cx, cz, 3.2);
+      const gy = this.world.heightField.getY(safe.x, safe.z);
+      this.position.set(safe.x, gy + 1.75, safe.z);
+      if (safe.collided) {
+        this.yaw = Math.atan2(-(cx - safe.x), -(cz - safe.z));
+      }
+      this.pitch = 0.04;
     } else {
-      const [ox, oz] = this.world.clampPlayable(cx - 24, cz + 26);
+      const [ox, oz] = this.world.clampPlayable(cx - 32, cz + 36);
       const ogy = this.world.heightField.getY(ox, oz);
-      this.altitudeAboveGround = 34;
-      this.position.set(ox, ogy + this.altitudeAboveGround, oz);
+      this.altitudeAboveGround = 36;
+      const top = this.world.collision.getBuildingTopAt(ox, oz);
+      this.position.set(ox, Math.max(ogy + this.altitudeAboveGround, (top ?? ogy) + 10), oz);
       this.yaw = Math.atan2(-(cx - ox), -(cz - oz));
-      this.pitch = -0.56;
+      this.pitch = -0.5;
     }
     if (lookNorthEast) {
       this.yaw = -0.8;
     }
   }
 
-  public update(dt: number, camera: THREE.PerspectiveCamera): void {
+  public update(dt: number): void {
     const clampedDt = Math.min(dt, 0.08);
 
-    // Keyboard & joystick movement input
     let forward = -this.joyY;
     let strafe = this.joyX;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) forward += 1;
@@ -102,13 +125,12 @@ export class ExplorationController {
     const speed =
       this.mode === 'walk'
         ? sprint
-          ? 14.0
-          : 5.5
+          ? 12.0
+          : 5.0
         : sprint
           ? 65.0
           : 26.0;
 
-    // Horizontal forward vector from yaw (Three.js forward is -Z when yaw=0)
     const sinY = Math.sin(this.yaw);
     const cosY = Math.cos(this.yaw);
     const fwdX = -sinY;
@@ -116,15 +138,15 @@ export class ExplorationController {
     const rightX = cosY;
     const rightZ = -sinY;
 
-    const nextX = this.position.x + (fwdX * forward + rightX * strafe) * speed * clampedDt;
-    const nextZ = this.position.z + (fwdZ * forward + rightZ * strafe) * speed * clampedDt;
-    const [cx, cz] = this.world.clampPlayable(nextX, nextZ);
-    this.position.x = cx;
-    this.position.z = cz;
-
-    const groundY = this.world.heightField.getY(cx, cz);
+    const rawX = this.position.x + (fwdX * forward + rightX * strafe) * speed * clampedDt;
+    const rawZ = this.position.z + (fwdZ * forward + rightZ * strafe) * speed * clampedDt;
 
     if (this.mode === 'walk') {
+      // Real 2D spatial-hash building collision with smooth wall sliding
+      const resolved = this.world.collision.resolveCircle2D(rawX, rawZ, 0.65);
+      this.position.x = resolved.x;
+      this.position.z = resolved.z;
+      const groundY = this.world.heightField.getY(resolved.x, resolved.z);
       const targetY = groundY + 1.75;
       this.position.y += (targetY - this.position.y) * Math.min(1, clampedDt * 14);
     } else {
@@ -135,13 +157,20 @@ export class ExplorationController {
         6,
         Math.min(280, this.altitudeAboveGround + vertical * (sprint ? 55 : 28) * clampedDt),
       );
-      const targetY = groundY + this.altitudeAboveGround;
+      // Prevent low-flying drone from clipping through building solids
+      const resolved = this.world.collision.resolveCircle2D(rawX, rawZ, 1.2, this.position.y);
+      this.position.x = resolved.x;
+      this.position.z = resolved.z;
+      const groundY = this.world.heightField.getY(resolved.x, resolved.z);
+      const roofTop = this.world.collision.getBuildingTopAt(resolved.x, resolved.z);
+      const minSafeY = roofTop !== null ? roofTop + 2.2 : groundY + 4;
+      const targetY = Math.max(minSafeY, groundY + this.altitudeAboveGround);
       this.position.y += (targetY - this.position.y) * Math.min(1, clampedDt * 10);
     }
 
-    camera.position.copy(this.position);
+    this.camera.position.copy(this.position);
     this.euler.set(this.pitch, this.yaw, 0, 'YXZ');
-    camera.quaternion.setFromEuler(this.euler);
+    this.camera.quaternion.setFromEuler(this.euler);
   }
 
   private bindDesktopEvents(): void {
@@ -167,8 +196,11 @@ export class ExplorationController {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
       this.dragging = true;
       this.dragPointerId = e.pointerId;
+      this.pointerDownX = e.clientX;
+      this.pointerDownY = e.clientY;
       this.lastX = e.clientX;
       this.lastY = e.clientY;
+      this.movedPx = 0;
       this.domElement.setPointerCapture(e.pointerId);
     });
 
@@ -178,6 +210,7 @@ export class ExplorationController {
       const dy = e.clientY - this.lastY;
       this.lastX = e.clientX;
       this.lastY = e.clientY;
+      this.movedPx += Math.hypot(dx, dy);
 
       const sens = e.pointerType === 'touch' ? 0.0042 : 0.0028;
       this.yaw -= dx * sens;
@@ -185,9 +218,21 @@ export class ExplorationController {
     });
 
     const endDrag = (e: PointerEvent) => {
-      if (e.pointerId === this.dragPointerId) {
-        this.dragging = false;
-        this.dragPointerId = null;
+      if (e.pointerId !== this.dragPointerId) return;
+      const wasTap = this.movedPx < 6 && Math.hypot(e.clientX - this.pointerDownX, e.clientY - this.pointerDownY) < 6;
+      this.dragging = false;
+      this.dragPointerId = null;
+
+      // Short click/tap on the 3D scene inspects the clicked OSM building!
+      if (wasTap && this.onPickBuilding) {
+        const rect = this.domElement.getBoundingClientRect();
+        this.ndc.set(
+          ((e.clientX - rect.left) / rect.width) * 2 - 1,
+          -((e.clientY - rect.top) / rect.height) * 2 + 1,
+        );
+        this.raycaster.setFromCamera(this.ndc, this.camera);
+        const picked = this.world.collision.pickBuildingByRay(this.raycaster.ray);
+        this.onPickBuilding(picked);
       }
     };
     this.domElement.addEventListener('pointerup', endDrag);

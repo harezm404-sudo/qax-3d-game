@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Qax 3D — Açıq Dünya (Mərhələ 1: Relyef və Yollar)</title>
+    <title>Qax 3D — Açıq Dünya (Mərhələ 2: Binalar və Toqquşmalar)</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <meta
       name="description"
@@ -18,7 +18,7 @@
       <div class="loader-card">
         <div class="loader-kicker">QAX · AZƏRBAYCAN · 1×1 KM</div>
         <h1>Qax 3D Açıq Dünya</h1>
-        <p id="loader-msg">Relyef və xəritə məlumatları yüklənir...</p>
+        <p id="loader-msg">Relyef, yollar və 74 OSM binası yüklənir...</p>
         <div class="loader-bar"><div class="loader-bar-fill"></div></div>
       </div>
     </div>
@@ -27,15 +27,27 @@
     <header id="hud-top-left" class="glass-panel">
       <div class="brand-row">
         <span class="brand-title">QAX 3D</span>
-        <span class="milestone-tag">Mərhələ 1 · Relyef &amp; Yollar</span>
+        <span class="milestone-tag">Mərhələ 2 · Binalar &amp; Toqquşmalar</span>
       </div>
       <div class="location-row">
-        <span id="hud-street" class="street-name">Heydər Əliyev pr.</span>
+        <span id="hud-street" class="street-name">Azərbaycan pr.</span>
         <span class="sep">·</span>
-        <span id="hud-elev" class="elev-val">595.0 m</span>
+        <span id="hud-elev" class="elev-val">610.0 m</span>
       </div>
       <div id="hud-stats" class="telemetry-row">60 FPS · 16/16 çank</div>
     </header>
+
+    <!-- Building Inspector Card (shown when clicking any 3D OSM building) -->
+    <section id="building-inspector" class="glass-panel hidden" aria-live="polite">
+      <button id="inspector-close" type="button" class="insp-close" aria-label="Bağla">✕</button>
+      <div id="inspector-body"></div>
+    </section>
+
+    <!-- Height-Source Audit Legend (shown when Hündürlük Mənbəyi overlay is active) -->
+    <div id="audit-legend" class="glass-panel hidden" aria-live="polite">
+      <div class="legend-item"><span class="swatch swatch-gold"></span> OSM <code>building:levels</code> əsasında (69 bina)</div>
+      <div class="legend-item"><span class="swatch swatch-coral"></span> Default 2 mərtəbə təxmini (5 ev)</div>
+    </div>
 
     <!-- Top-Right Minimap (click to open Full Map) -->
     <aside id="minimap-wrap" class="glass-panel" title="Tam xəritəni açmaq üçün toxunun">
@@ -51,7 +63,7 @@
       <div id="quick-jump-bar" class="chip-row"></div>
       <div class="toolbar glass-panel">
         <button id="btn-mode" type="button" class="tool-btn primary">Küçə Baxışına Keç (V)</button>
-        <button id="btn-pads" type="button" class="tool-btn active">M2 Bina İzleri</button>
+        <button id="btn-audit" type="button" class="tool-btn">Hündürlük Mənbəyi</button>
         <button id="btn-labels" type="button" class="tool-btn active">Abidə Adları</button>
         <button id="btn-credits" type="button" class="tool-btn">Mənbələr</button>
       </div>
@@ -72,7 +84,7 @@
         <div class="modal-head">
           <div>
             <h2>Qax Mərkəzi — 1×1 km Real OSM Xəritəsi</h2>
-            <p class="modal-sub">İstənilən küçəyə və ya nöqtəyə klikləyərək birbaşa oraya keçin</p>
+            <p class="modal-sub">İstənilən küçəyə və ya binaya klikləyərək birbaşa oraya keçin</p>
           </div>
           <button id="fullmap-close" type="button" class="close-btn" aria-label="Bağla">✕</button>
         </div>

@@ -58,7 +58,7 @@ async function bootstrap(): Promise<void> {
   skyUniforms['sunPosition'].value.copy(sun);
 
   // Balanced Caucasus daylight rig
-  const hemiLight = new THREE.HemisphereLight('#c4dcf0', '#6d7a5b', 0.78);
+  const hemiLight = new THREE.HemisphereLight('#cde2f4', '#868f74', 0.96);
   scene.add(hemiLight);
 
   const dirLight = new THREE.DirectionalLight('#fff4df', 2.15);
@@ -85,9 +85,17 @@ async function bootstrap(): Promise<void> {
 
   // 4. Controls, Minimap & HUD
   let hud: Hud | null = null;
-  const controller = new ExplorationController(world, canvas, (mode) => {
-    hud?.syncModeUI(mode);
-  });
+  const controller = new ExplorationController(
+    world,
+    camera,
+    canvas,
+    (mode) => {
+      hud?.syncModeUI(mode);
+    },
+    (picked) => {
+      hud?.showBuildingInfo(picked);
+    },
+  );
   hud = new Hud(world, controller);
   const minimap = new Minimap(world, (x, z) => {
     controller.jumpTo(x, z);
@@ -119,7 +127,7 @@ async function bootstrap(): Promise<void> {
       fpsSmooth = fpsSmooth * 0.9 + (1 / dt) * 0.1;
     }
 
-    controller.update(dt, camera);
+    controller.update(dt);
 
     // Keep shadow frustum snapped around viewer for crisp local shadows across full 1x1 km
     const sx = Math.round(controller.position.x / 8) * 8;

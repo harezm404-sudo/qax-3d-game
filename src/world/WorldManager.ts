@@ -11,13 +11,14 @@ import { HeightField } from './HeightField';
 import { createWorldMaterials, type WorldMaterialSet } from './ProceduralTextures';
 import {
   buildCaucasusBackdrop,
-  buildMilestone1FootprintPads,
   buildTerrainChunks,
   createGroundMapTexture,
   type TerrainChunk,
 } from './TerrainBuilder';
 import { buildRoadNetwork } from './RoadNetworkBuilder';
 import { buildWaterAndMarkers } from './AreasWaterBuilder';
+import { buildBuildings, type BuildingSystem } from './BuildingBuilder';
+import { CollisionSystem } from '../physics/CollisionSystem';
 
 interface NamedSegment {
   name: string;
@@ -34,10 +35,13 @@ export class WorldManager {
   public readonly backdropField: HeightField;
   public readonly materials: WorldMaterialSet;
   public readonly chunks: TerrainChunk[];
+  public readonly buildings: BuildingSystem;
+  public readonly collision: CollisionSystem;
   public readonly root: THREE.Group;
   public readonly markersGroup: THREE.Group;
-  public readonly footprintPadsGroup: THREE.Group;
+  public readonly heightAuditGroup: THREE.Group;
   public activeChunkCount = 16;
+  public lodCounts = { lod0: 0, lod1: 0, lod2: 0 };
 
   private readonly flagMesh: THREE.Mesh | null;
   private readonly flagBasePos: Float32Array | null;
@@ -72,7 +76,7 @@ export class WorldManager {
     this.materials = createWorldMaterials();
     const groundMap = createGroundMapTexture(data.meta, this.heightField, data.areas, data.roads);
 
-    // 1. 16 stitched playable 250x250m chunks
+    // 1. 16 stitched playable 250x250 m terrain chunks
     this.chunks = buildTerrainChunks(data.meta, this.heightField, groundMap, this.materials.terrainDetail);
     for (const ch of this.chunks) {
       this.root.add(ch.group);
@@ -96,7 +100,18 @@ export class WorldManager {
       ? new Float32Array((flagMesh.geometry.attributes.position as THREE.BufferAttribute).array)
       : null;
 
-    // 4. Water polygons, drainage channels (arx) & landmark markers
+    // 4. Milestone 2: Extrude all 74 real OSM buildings with plinths, pitched/flat roofs & 3-tier chunk LOD
+    this.buildings = buildBuildings(data.meta, data.buildings, this.heightField, this.chunks);
+    this.heightAuditGroup = this.buildings.heightAuditGroup;
+    this.root.add(this.heightAuditGroup);
+
+    // 5. Spatial hash collision engine for all 74 OSM building footprints
+    this.collision = new CollisionSystem(
+      this.buildings.buildingInfos,
+      data.meta.terrain.halfSizeM,
+    );
+
+    // 6. Water polygons, drainage channels (arx) & landmark markers lifted cleanly above building roofs
     const { markersGroup } = buildWaterAndMarkers(
       data.meta,
       data.areas,
@@ -104,15 +119,12 @@ export class WorldManager {
       this.heightField,
       this.materials,
       this.chunks,
+      (x, z) => this.collision.getBuildingTopAt(x, z),
     );
     this.markersGroup = markersGroup;
     this.root.add(markersGroup);
 
-    // 5. Milestone 1 subtle OSM building footprint preview pads (to be extruded in M2)
-    this.footprintPadsGroup = buildMilestone1FootprintPads(data.buildings, this.heightField);
-    this.root.add(this.footprintPadsGroup);
-
-    // 6. Index all named OSM road segments for fast live street name HUD lookup
+    // 7. Index all named OSM road segments for fast live street name HUD lookup
     for (const r of data.roads) {
       if (!r.name || r.points.length < 2) continue;
       for (let i = 0; i < r.points.length - 1; i++) {
@@ -140,7 +152,7 @@ export class WorldManager {
       fetch(`${base}backdrop_dem.bin`).then((r) => r.arrayBuffer()),
     ]);
 
-    onProgress?.('16 relyef çankı və Qax yol şəbəkəsi qurulur...');
+    onProgress?.('16 relyef çankı, yollar və 74 OSM binası qurulur...');
     return new WorldManager({
       meta,
       roads,
@@ -152,7 +164,7 @@ export class WorldManager {
     });
   }
 
-  /** Update chunk visibility via camera frustum + animate subtle flag wave & water shimmer. */
+  /** Update chunk frustum visibility, 3-tier building LODs, and subtle landmark animations. */
   public update(camera: THREE.Camera, elapsedSec: number): void {
     this.projScreenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.projScreenMatrix);
@@ -165,7 +177,8 @@ export class WorldManager {
     }
     this.activeChunkCount = visible;
 
-    // Gentle breeze animation on Bayraq Dairəsi flag
+    this.lodCounts = this.buildings.updateLOD(camera.position.x, camera.position.z);
+
     if (this.flagMesh && this.flagBasePos) {
       const pos = this.flagMesh.geometry.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < pos.count; i++) {

@@ -4,7 +4,7 @@ Azərbaycanın **Qax** şəhərinin real coğrafi məlumatlar əsasında qurulmu
 
 ## Mərhələlər
 - [x] **Mərhələ 1:** 1×1 km real relyef (16 çank + Böyük Qafqaz fonu), 202 OSM yolu (27 real küçə adı), parklar, su obyektləri, real küçə adları olan minimap və tam xəritə.
-- [ ] **Mərhələ 2:** 74 OSM binasının ekstruziyası, damlar, LOD və bina toqquşmaları.
+- [x] **Mərhələ 2:** 74 OSM binasının ekstruziyası (maili relyefə oturan kürsü, maili/parapet damlar, Cümə Məscidi günbəzi), 3 səviyyəli çank LOD, 2D toqquşma mühərriki və bina inspektoru.
 - [ ] **Mərhələ 3:** Üçüncü şəxs personaj, sürülən avtomobil və tam mobil toxunma idarəetməsi.
 - [ ] **Mərhələ 4:** `/refs` fotolarından PBR fasad/dam materialları, instanced ağaclar, gündüz/gecə dövrü və kölgələr.
 

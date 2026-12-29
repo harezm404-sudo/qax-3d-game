@@ -15,6 +15,7 @@ export function buildWaterAndMarkers(
   heightField: HeightField,
   materials: WorldMaterialSet,
   chunks: TerrainChunk[],
+  getRoofTopY?: (x: number, z: number) => number | null,
 ): { markersGroup: THREE.Group; waterMeshes: THREE.Mesh[] } {
   const half = meta.terrain.halfSizeM;
   const chunkSize = meta.projection.chunkSizeM;
@@ -35,7 +36,6 @@ export function buildWaterAndMarkers(
     const tris = THREE.ShapeUtils.triangulateShape(shapePts, []);
     if (tris.length === 0) continue;
 
-    // Seat pond surface flat at mean perimeter elevation + slight lift so it reflects cleanly
     const meanY =
       wp.points.reduce((sum, [x, z]) => sum + heightField.getY(x, z), 0) / wp.points.length + 0.14;
     const pos = new Float32Array(tris.length * 9);
@@ -92,7 +92,7 @@ export function buildWaterAndMarkers(
     getChunk(mid[0], mid[1]).group.add(mesh);
   }
 
-  // 3. Real OSM Landmark Sprite Labels (deduplicated within 38 m so labels never stack)
+  // 3. Real OSM Landmark Sprite Labels (lifted cleanly above extruded roofs & deduplicated within 38 m)
   const markersGroup = new THREE.Group();
   markersGroup.name = 'landmark_markers';
 
@@ -107,11 +107,15 @@ export function buildWaterAndMarkers(
     placed.push({ name: poi.name, x: poi.x, z: poi.z });
 
     const sprite = createLabelSprite(poi.name, poi.category);
-    const y = heightField.getY(poi.x, poi.z);
-    sprite.position.set(poi.x, y + 10.5, poi.z);
+    const groundY = heightField.getY(poi.x, poi.z);
+    const roofTopY = getRoofTopY?.(poi.x, poi.z);
+    const anchorY = roofTopY !== null && roofTopY !== undefined ? roofTopY + 0.5 : groundY + 0.2;
+    const labelY = Math.max(groundY + 12.5, anchorY + 7.2);
+
+    sprite.position.set(poi.x, labelY + 1.8, poi.z);
     markersGroup.add(sprite);
 
-    stemPositions.push(poi.x, y + 0.2, poi.z, poi.x, y + 8.6, poi.z);
+    stemPositions.push(poi.x, anchorY, poi.z, poi.x, labelY, poi.z);
   }
 
   if (stemPositions.length > 0) {
